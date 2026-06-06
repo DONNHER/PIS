@@ -15,6 +15,7 @@ class TransactionViewModel extends ChangeNotifier {
   int _rowsPerPage = 10;
   String _selectedStatus = 'All';
   String? _errorMessage;
+  bool _isDisposed = false;
 
   TransactionViewModel(this._repository) {
     fetchTransactions();
@@ -30,30 +31,54 @@ class TransactionViewModel extends ChangeNotifier {
 
   int get totalPages => (_totalRows / _rowsPerPage).ceil().clamp(1, double.infinity).toInt();
 
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) {
+      super.notifyListeners();
+    }
+  }
+
   Future<void> fetchTransactions() async {
+    if (_isDisposed) return;
+    
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
       final offset = (_currentPage - 1) * _rowsPerPage;
-      _transactions = await _repository.getTransactions(
+      final fetchedTransactions = await _repository.getTransactions(
         offset: offset,
         limit: _rowsPerPage,
         typesIn: _loanTxnTypes,
         status: _selectedStatus,
       );
 
-      _totalRows = await _repository.getTransactionsCount(
+      final fetchedCount = await _repository.getTransactionsCount(
         typesIn: _loanTxnTypes,
         status: _selectedStatus,
       );
+
+      if (!_isDisposed) {
+        _transactions = fetchedTransactions;
+        _totalRows = fetchedCount;
+      }
     } catch (e) {
-      _errorMessage = e.toString();
+      if (!_isDisposed) {
+        _errorMessage = e.toString();
+      }
       debugPrint('[TransactionViewModel] Error: $e');
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (!_isDisposed) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 

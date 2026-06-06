@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../../app_theme.dart';
 import '../../viewmodels/shareholder_transaction_viewmodel.dart';
 import 'details_page/loan_details.dart';
-import 'details_page/loan_request_details.dart';
 import 'details_page/repayment_details.dart';
 
 class TransactionHistoryScreen extends StatelessWidget {
@@ -75,7 +74,7 @@ class TransactionHistoryScreen extends StatelessWidget {
                 color: isSelected ? AppTheme.primary : Colors.white,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: isSelected ? AppTheme.primary : borderGrey),
-                boxShadow: isSelected ? [BoxShadow(color: AppTheme.primary.withValues(alpha: 0.2), blurRadius: 8, offset: const Offset(0, 4))] : [],
+                boxShadow: isSelected ? [BoxShadow(color: AppTheme.primary.withOpacity(0.2), blurRadius: 8, offset: const Offset(0, 4))] : [],
               ),
               child: Text(
                 filter,
@@ -118,12 +117,11 @@ class TransactionHistoryScreen extends StatelessWidget {
         itemBuilder: (context, index) {
           final item = viewModel.transactions[index];
           final type = item.type.toLowerCase();
-          final status = item.status.toLowerCase();
 
           // Determine Card Styles
           IconData icon;
           Color iconColor;
-          if (type.contains('loan disbursement')) {
+          if (type.contains('loan')) {
             icon = Icons.south_west_rounded;
             iconColor = Colors.blue;
           } else if (type.contains('payment') || type.contains('repayment')) {
@@ -144,48 +142,27 @@ class TransactionHistoryScreen extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: borderGrey),
               boxShadow: [
-                BoxShadow(color: Colors.black.withValues(alpha: 0.01), blurRadius: 10, offset: const Offset(0, 4)),
+                BoxShadow(color: Colors.black.withOpacity(0.01), blurRadius: 10, offset: const Offset(0, 4)),
               ],
             ),
             child: InkWell(
               onTap: () {
                 if (type.contains('payment') || type.contains('repayment') || type.contains('capital')) {
-                  // Repayments and Capital Contributions go to TransactionDetailsScreen (in repayment_details.dart)
+                  // Repayments and Capital Contributions go to RepaymentDetailsScreen (in repayment_details.dart)
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => TransactionDetailsScreen(transaction: item),
+                      builder: (context) => RepaymentDetailsScreen(transaction: item),
                     ),
                   );
-                } else if (type.contains('loan disbursement')) {
-                  // Confirmed loan disbursement goes to Active Loan Details
+                } else if (type.contains('loan')) {
+                  // Loan transactions go to ActiveLoanDetailsScreen (in loan_details.dart)
                   Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (context) => ActiveLoanDetailsScreen(loanId: item.referenceId),
                     ),
                   );
-                } else if (type.contains('loan')) {
-                  // Other 'loan' types (requests) go to status or active details based on status
-                  if (status == 'released' || status == 'success' || status == 'completed') {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => ActiveLoanDetailsScreen(loanId: item.referenceId),
-                      ),
-                    );
-                  } else {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => LoanRequestStatusScreen(
-                          loanId: item.referenceId,
-                          isPending: status == 'pending' || status == 'awaiting' || status == 'under review',
-                          borrowerName: item.clientName,
-                        ),
-                      ),
-                    );
-                  }
                 }
               },
               borderRadius: BorderRadius.circular(16),
@@ -196,7 +173,7 @@ class TransactionHistoryScreen extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: iconColor.withValues(alpha: 0.1),
+                        color: iconColor.withOpacity(0.1),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(icon, color: iconColor, size: 20),
@@ -222,7 +199,7 @@ class TransactionHistoryScreen extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: _getStatusColor(item.status).withValues(alpha: 0.1),
+                            color: _getStatusColor(item.status).withOpacity(0.1),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(

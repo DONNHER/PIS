@@ -28,12 +28,16 @@ class _ActivityLogsPageState extends State<ActivityLogsPage> {
     
     // Trigger data load after the first frame to avoid "rebuild during build" errors
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.shareholderId != null && widget.shareholderId!.isNotEmpty) {
-        _viewModel.fetchRequestsByShareholder(widget.shareholderId!);
-      } else {
-        _viewModel.fetchLogs();
-      }
+      _loadData();
     });
+  }
+
+  void _loadData() {
+    if (widget.shareholderId != null && widget.shareholderId!.isNotEmpty) {
+      _viewModel.fetchRequestsByShareholder(widget.shareholderId!);
+    } else {
+      _viewModel.fetchLogs();
+    }
   }
 
   @override
@@ -53,6 +57,14 @@ class _ActivityLogsPageState extends State<ActivityLogsPage> {
             'Activity Logs', 
             style: TextStyle(color: Color(0xFF32211A), fontSize: 18, fontWeight: FontWeight.bold)
           ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded, color: Color(0xFFC06C4D)),
+              onPressed: _loadData,
+              tooltip: 'Refresh Logs',
+            ),
+            const SizedBox(width: 8),
+          ],
         ),
         body: const _ActivityLogsBody(),
       ),

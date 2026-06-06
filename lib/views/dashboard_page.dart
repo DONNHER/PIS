@@ -37,103 +37,107 @@ class _DashboardBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<DashboardViewModel>(
       builder: (context, viewModel, _) {
-        if (viewModel.isLoading) {
-          return const Scaffold(
-            backgroundColor: Color(0xFFFDF8F5),
-            body: Center(child: CircularProgressIndicator(color: Color(0xFFC06C4D))),
-          );
-        }
-
         return Scaffold(
           backgroundColor: const Color(0xFFFDF8F5),
           body: SafeArea(
-            child: RefreshIndicator(
-              onRefresh: () async => viewModel.refreshData(),
-              color: const Color(0xFFC06C4D),
-              child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: DashboardHeader(
-                      greeting: viewModel.greeting,
-                      currentDate: viewModel.currentDate,
-                      searchResults: viewModel.searchResults,
-                      onSearch: viewModel.setSearchQuery,
-                      onResultTap: (shareholder) {
-                        if (shareholder == null) return;
+            child: Stack(
+              children: [
+                RefreshIndicator(
+                  onRefresh: () async => viewModel.refreshData(),
+                  color: const Color(0xFFC06C4D),
+                  child: CustomScrollView(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: DashboardHeader(
+                          greeting: viewModel.greeting,
+                          currentDate: viewModel.currentDate,
+                          searchResults: viewModel.searchResults,
+                          onSearch: viewModel.setSearchQuery,
+                          onResultTap: (shareholder) {
+                            if (shareholder == null) return;
 
-                        viewModel.setSearchQuery('');
+                            viewModel.setSearchQuery('');
 
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => ShareholderDetailPage(
-                              shareholderId: shareholder.id,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  SliverToBoxAdapter(child: _buildSectionTitle('Reports Overview')),
-                  SliverToBoxAdapter(child: _buildKpiRow(viewModel)),
-                  SliverToBoxAdapter(child: _buildSectionTitle('Revenue & Collection Trend')),
-                  SliverToBoxAdapter(child: _buildChartSection(viewModel)),
-                  SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    sliver: SliverToBoxAdapter(
-                      child: RecentLoansTable(
-                        transactions: viewModel.recentTransactions,
-                        onTap: (tx) async {
-                          final repo = context.read<LendingRepository>();
-                          if (tx.type == 'Loan Disbursement' && tx.referenceId.isNotEmpty) {
-                            if (!context.mounted) return;
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) => LoanDetailsPage(
-                                  loanId: tx.referenceId,
-                                  shareholderId: tx.shareholderId ?? '',
+                                builder: (context) => ShareholderDetailPage(
+                                  shareholderId: shareholder.id,
                                 ),
                               ),
                             );
-                            return;
-                          }
-                          if (tx.type == 'Loan Payment' && tx.referenceId.isNotEmpty) {
-                            if (!context.mounted) return;
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => LoanPaymentPage(loanId: tx.referenceId),
-                              ),
-                            );
-                            return;
-                          }
-                          final fullRequest = tx.referenceId.isNotEmpty
-                              ? await repo.getLoanRequestById(tx.referenceId)
-                              : await repo.getLoanRequestById(tx.id);
-                          if (fullRequest != null && context.mounted) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => LoanEvaluationPage(request: fullRequest),
-                              ),
-                            );
-                          }
-                        },
-                        onSeeAll: () {
-                          final nav = context.read<NavigationViewModel>();
-                          final items = nav.getFilteredNavItems();
-                          final index = items.indexWhere((item) => item.route == '/loans');
-                          if (index != -1) {
-                            nav.navigateTo(index);
-                          }
-                        },
+                          },
+                        ),
                       ),
+                      SliverToBoxAdapter(child: _buildSectionTitle('Reports Overview')),
+                      SliverToBoxAdapter(child: _buildKpiRow(viewModel)),
+                      SliverToBoxAdapter(child: _buildSectionTitle('Revenue & Collection Trend')),
+                      SliverToBoxAdapter(child: _buildChartSection(viewModel)),
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        sliver: SliverToBoxAdapter(
+                          child: RecentLoansTable(
+                            transactions: viewModel.recentTransactions,
+                            onTap: (tx) async {
+                              final repo = context.read<LendingRepository>();
+                              if (tx.type == 'Loan Disbursement' && tx.referenceId.isNotEmpty) {
+                                if (!context.mounted) return;
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => LoanDetailsPage(
+                                      loanId: tx.referenceId,
+                                      shareholderId: tx.shareholderId ?? '',
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                              if (tx.type == 'Loan Payment' && tx.referenceId.isNotEmpty) {
+                                if (!context.mounted) return;
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => LoanPaymentPage(loanId: tx.referenceId),
+                                  ),
+                                );
+                                return;
+                              }
+                              final fullRequest = tx.referenceId.isNotEmpty
+                                  ? await repo.getLoanRequestById(tx.referenceId)
+                                  : await repo.getLoanRequestById(tx.id);
+                              if (fullRequest != null && context.mounted) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => LoanEvaluationPage(request: fullRequest),
+                                  ),
+                                );
+                              }
+                            },
+                            onSeeAll: () {
+                              final nav = context.read<NavigationViewModel>();
+                              final items = nav.getFilteredNavItems();
+                              final index = items.indexWhere((item) => item.route == '/loans');
+                              if (index != -1) {
+                                nav.navigateTo(index);
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 32)),
+                    ],
+                  ),
+                ),
+                if (viewModel.isLoading)
+                  Container(
+                    color: Colors.white.withOpacity(0.6),
+                    child: const Center(
+                      child: CircularProgressIndicator(color: Color(0xFFC06C4D)),
                     ),
                   ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 32)),
-                ],
-              ),
+              ],
             ),
           ),
         );

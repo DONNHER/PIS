@@ -1,145 +1,208 @@
-import 'package:flutter/cupertino.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter/foundation.dart';
 import '../models/user_model.dart';
-
-class AuthException implements Exception {
-  final String message;
-  const AuthException(this.message);
-
-  @override
-  String toString() => message;
-}
+import '../services/api_service.dart';
 
 class AuthRepository {
-  final SupabaseClient _client;
+  final ApiService _api;
 
-  const AuthRepository(this._client);
+  AuthRepository(this._api);
 
   Future<UserModel> register({
+    required String username,
     required String email,
     required String password,
-    required String username,
     required String firstname,
     required String lastname,
     required UserRole role,
+    String? avatarUrl,
   }) async {
-    AuthResponse? response;
     try {
-      response = await _client.auth.signUp(
-        email: email,
-        password: password,
-        data: {
-          'username': username,
-          'firstname': firstname,
-          'lastname': lastname,
-          'role': role.name,
-        },
-      );
+      final response = await _api.post('/register', body: {
+        'username': username,
+        'email': email,
+        'password': password,
+        'firstname': firstname,
+        'lastname': lastname,
+        'role': role.name,
+        'avatar_url': avatarUrl,
+      });
 
-      if (response.user == null) {
-        throw const AuthException('Registration failed. Please try again.');
-      }
-
-      return await _fetchProfile(response.user!.id, email: email);
-
-    } on AuthApiException catch (e) {
-      final msg = e.message.toLowerCase();
-      if (msg.contains('already registered') || msg.contains('already been registered') || msg.contains('user already exists')) {
-        final existingUser = await findUserByContact(email);
-        if (existingUser != null) {
-          throw const AuthException('An account with this email already exists.');
-        } else {
-          throw const AuthException('Account exists but profile setup is incomplete. Please try logging in to finish setup.');
+      if (response != null && response['success'] == true) {
+        final String? token = response['token'];
+        if (token != null) {
+          await _api.setToken(token);
         }
+        return UserModel.fromJson(response['user']);
+      } else {
+        throw Exception(response?['message'] ?? 'Registration failed');
       }
-      throw AuthException(e.message);
     } catch (e) {
-      if (response?.user != null) {
-        throw AuthException('Account created, but profile generation failed: ${e.toString().replaceAll('Exception: ', '')}');
-      }
-      throw AuthException('Registration failed: $e');
+      debugPrint('AuthRepo Register Error: $e');
+      rethrow;
     }
   }
 
-  Future<UserModel?> findUserByContact(String email) async {
+  Future<Map<String, dynamic>?> login({required String email, required String password}) async {
     try {
-      final data = await _client.from('users').select().eq('email', email).maybeSingle();
-      if (data != null) return UserModel.fromJson(data);
-      return null;
+      final response = await _api.post('/login', body: {
+        'email': email,
+        'password': password,
+      });
+
+      if (response != null && response['success'] == true) {
+        if (response['mfa_required'] == true) {
+          return {
+            'mfa_required': true,
+            'email': response['email'],
+          };
+        }
+        
+        final String token = response['token'];
+        await _api.setToken(token);
+        return {
+          'user': UserModel.fromJson(response['user']),
+          'token': token,
+        };
+      }
     } catch (e) {
-      return null;
+      debugPrint('AuthRepo Login Error: $e');
+      rethrow;
     }
+    return null;
   }
 
-  Future<UserModel> login({
+  Future<UserModel?> verifyMfa({
     required String email,
-    required String password,
+    required String code,
+    bool remember = false,
   }) async {
     try {
-      final response = await _client.auth.signInWithPassword(
-        email: email,
-        password: password,
-      );
+      final response = await _api.post('/verify-mfa', body: {
+        'email': email,
+        'code': code,
+        'remember': remember,
+      });
 
-      if (response.user == null) {
-        throw const AuthException('Login failed.');
-      }
-
-      return await _fetchProfile(response.user!.id, email: email);
-    } on AuthApiException catch (e) {
-      throw AuthException(e.message);
-    } catch (e) {
-      throw AuthException('Login failed: $e');
-    }
-  }
-
-  Future<void> logout() async {
-    await _client.auth.signOut();
-  }
-
-  Future<UserModel> _fetchProfile(String authId, {String? email}) async {
-    const maxAttempts = 3;
-    for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        final data = await _client
-            .from('users')
-            .select()
-            .eq('id', authId)
-            .maybeSingle();
-
-        if (data != null) return UserModel.fromJson(data);
-      } catch (_) {}
-      await Future.delayed(Duration(milliseconds: 500 * attempt));
-    }
-
-    try {
-      final user = _client.auth.currentUser;
-      if (user != null && user.id == authId) {
-        final meta = user.userMetadata ?? {};
-
-        final Map<String, dynamic> newUserRow = {
-          'id': authId, 
-          'email': email ?? user.email,
-          'username': meta['username'] ?? email?.split('@')[0] ?? 'user',
-          'firstname': meta['firstname'] ?? 'Firstname',
-          'lastname': meta['lastname'] ?? 'Lastname',
-          'role': meta['role'] ?? 'shareholder',
-        };
-
-        debugPrint('⚙️ [DB WRITE] Repository attempting manual fallback row creation...');
-        final freshInsert = await _client.from('users').insert(newUserRow).select().single();
-        return UserModel.fromJson(freshInsert);
+      if (response != null && response['success'] == true) {
+        final String token = response['token'];
+        await _api.setToken(token);
+        return UserModel.fromJson(response['user']);
       }
     } catch (e) {
-      debugPrint('❌ [DB WRITING ERROR] Critical failure: $e');
+      debugPrint('AuthRepo verifyMfa Error: $e');
+      rethrow;
     }
-
-    throw const AuthException('Profile registration could not be completed at this time.');
+    return null;
   }
 
   Future<UserModel?> restoreSession() async {
-    final user = _client.auth.currentUser;
-    if (user == null) return null;
-    try { return await _fetchProfile(user.id); } catch (_) { return null; }
+    try {
+      final token = await _api.getToken();
+      if (token == null) return null;
+
+      final response = await _api.get('/user');
+      if (response != null) {
+        return UserModel.fromJson(response);
+      }
+    } catch (e) {
+      debugPrint('Session restoration failed: $e');
+      await _api.clearToken();
+    }
+    return null;
+  }
+
+  Future<void> logout() async {
+    try {
+      await _api.post('/logout');
+    } finally {
+      await _api.clearToken();
+    }
+  }
+
+  Future<UserModel> updateProfile({
+    required String firstname,
+    required String lastname,
+    String? avatarUrl,
+  }) async {
+    try {
+      final response = await _api.put('/user/profile', body: {
+        'firstname': firstname,
+        'lastname': lastname,
+        'avatar_url': avatarUrl,
+      });
+
+      if (response != null && response['success'] == true) {
+        return UserModel.fromJson(response['user']);
+      } else {
+        throw Exception(response?['message'] ?? 'Profile update failed');
+      }
+    } catch (e) {
+      debugPrint('AuthRepo updateProfile Error: $e');
+      rethrow;
+    }
+  }
+
+  Future<bool> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      final response = await _api.put('/user/change-password', body: {
+        'current_password': currentPassword,
+        'new_password': newPassword,
+        'new_password_confirmation': newPassword,
+      });
+
+      return response != null && response['success'] == true;
+    } catch (e) {
+      debugPrint('AuthRepo changePassword Error: $e');
+      rethrow;
+    }
+  }
+
+  Future<bool> requestPasswordReset(String email) async {
+    try {
+      final response = await _api.post('/forgot-password', body: {'email': email});
+      return response != null && response['success'] == true;
+    } catch (e) {
+      debugPrint('AuthRepo requestPasswordReset Error: $e');
+      rethrow;
+    }
+  }
+
+  Future<bool> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    try {
+      final response = await _api.post('/reset-password', body: {
+        'email': email,
+        'code': code,
+        'password': newPassword,
+        'password_confirmation': newPassword,
+      });
+      return response != null && response['success'] == true;
+    } catch (e) {
+      debugPrint('AuthRepo resetPassword Error: $e');
+      rethrow;
+    }
+  }
+
+  Future<UserModel> updateStatus(String userId, UserStatus status) async {
+    try {
+      final response = await _api.put('/admin/users/$userId/status', body: {
+        'status': status.name,
+      });
+
+      if (response != null && response['success'] == true) {
+        return UserModel.fromJson(response['user']);
+      } else {
+        throw Exception(response?['message'] ?? 'Status update failed');
+      }
+    } catch (e) {
+      debugPrint('AuthRepo updateStatus Error: $e');
+      rethrow;
+    }
   }
 }

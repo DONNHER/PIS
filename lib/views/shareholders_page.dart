@@ -33,6 +33,14 @@ class _ShareholdersBody extends StatelessWidget {
             child: Column(
               children: [
                 _buildHeader(context, viewModel),
+                if (viewModel.errorMessage != null)
+                  Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Text(
+                      viewModel.errorMessage!,
+                      style: const TextStyle(color: AppTheme.error),
+                    ),
+                  ),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -43,23 +51,34 @@ class _ShareholdersBody extends StatelessWidget {
                         border: Border.all(color: const Color(0xFFE5E7EB)),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha:0.02),
+                            color: Colors.black.withOpacity(0.02),
                             blurRadius: 10,
                             offset: const Offset(0, 4),
                           ),
                         ],
                       ),
                       clipBehavior: Clip.antiAlias,
-                      child: ShareholderTable(
-                        shareholders: viewModel.shareholders,
-                        onView: (shareholder) {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => ShareholderDetailPage(shareholderId: shareholder.id),
+                      child: Stack(
+                        children: [
+                          ShareholderTable(
+                            shareholders: viewModel.shareholders,
+                            onView: (shareholder) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => ShareholderDetailPage(shareholderId: shareholder.id),
+                                ),
+                              ).then((_) => viewModel.fetchShareholders());
+                            },
+                          ),
+                          if (viewModel.isLoading)
+                            Container(
+                              color: Colors.white.withOpacity(0.6),
+                              child: const Center(
+                                child: CircularProgressIndicator(color: Color(0xFFC06C4D)),
+                              ),
                             ),
-                          ).then((_) => viewModel.fetchShareholders());
-                        },
+                        ],
                       ),
                     ),
                   ),

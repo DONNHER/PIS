@@ -16,12 +16,20 @@ class ShareCapitalModel {
   });
 
   factory ShareCapitalModel.fromJson(Map<String, dynamic> json) {
+    // Robust parsing for Supabase Decimal/BigInt strings
+    double parseDouble(dynamic value) {
+      if (value == null) return 0.0;
+      if (value is num) return value.toDouble();
+      if (value is String) return double.tryParse(value) ?? 0.0;
+      return 0.0;
+    }
+
     return ShareCapitalModel(
       id: json['id']?.toString() ?? '',
       fundId: json['fund_id']?.toString() ?? '',
       shareholderId: json['shareholder_id']?.toString() ?? '',
       source: json['source']?.toString() ?? 'Unknown',
-      amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+      amount: parseDouble(json['amount']),
       createdAt: json['created_at'] != null 
           ? DateTime.parse(json['created_at'].toString()) 
           : DateTime.now(),

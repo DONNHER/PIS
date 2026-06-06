@@ -5,13 +5,16 @@ import '../repositories/shareholder_repository.dart';
 import '../repositories/transaction_repository.dart';
 import '../repositories/lending_repository.dart';
 import '../repositories/activity_log_repository.dart';
+import '../repositories/auth_repository.dart';
 import '../models/shareholder_model.dart';
+import '../models/user_model.dart';
 
 class ShareholderDetailViewModel extends ChangeNotifier {
   final ShareholderRepository _shareholderRepo;
   final TransactionRepository _transactionRepo;
   final LendingRepository _lendingRepo;
   final ActivityLogRepository _activityRepo;
+  final AuthRepository _authRepo;
   final String shareholderId;
 
   ShareholderModel? _shareholder;
@@ -38,11 +41,13 @@ class ShareholderDetailViewModel extends ChangeNotifier {
     required TransactionRepository transactionRepo,
     required LendingRepository lendingRepo,
     required ActivityLogRepository activityRepo,
+    required AuthRepository authRepo,
     required this.shareholderId,
   })  : _shareholderRepo = shareholderRepo,
         _transactionRepo = transactionRepo,
         _lendingRepo = lendingRepo,
-        _activityRepo = activityRepo {
+        _activityRepo = activityRepo,
+        _authRepo = authRepo {
     fetchDetails();
   }
 
@@ -121,6 +126,24 @@ class ShareholderDetailViewModel extends ChangeNotifier {
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  Future<bool> updateAccountStatus(UserStatus status) async {
+    if (_shareholder == null || _shareholder!.userId.isEmpty) return false;
+
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      await _authRepo.updateStatus(_shareholder!.userId, status);
+      await fetchDetails(); // Refresh to get updated status
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString();
+      _isLoading = false;
+      notifyListeners();
+      return false;
     }
   }
 }

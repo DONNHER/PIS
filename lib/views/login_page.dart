@@ -4,6 +4,8 @@ import '../app_theme.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/auth_text_field.dart';
 import 'registration_page.dart';
+import 'forgot_password_page.dart';
+import 'mfa_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -58,24 +60,32 @@ class _LoginPageState extends State<LoginPage>
         Navigator.of(context)
             .pushNamedAndRemoveUntil(dashboardRoute, (route) => false);
       }
-    } else if (mounted && viewModel.errorMessage != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.error_outline_rounded,
-                  color: Colors.white, size: 18),
-              const SizedBox(width: 10),
-              Expanded(child: Text(viewModel.errorMessage!)),
-            ],
+    } else if (mounted) {
+      if (viewModel.isMfaRequired) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => MfaPage(email: viewModel.pendingMfaEmail!),
           ),
-          backgroundColor: AppTheme.error,
-          behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          margin: const EdgeInsets.all(16),
-        ),
-      );
+        );
+      } else if (viewModel.errorMessage != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded,
+                    color: Colors.white, size: 18),
+                const SizedBox(width: 10),
+                Expanded(child: Text(viewModel.errorMessage!)),
+              ],
+            ),
+            backgroundColor: AppTheme.error,
+            behavior: SnackBarBehavior.floating,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            margin: const EdgeInsets.all(16),
+          ),
+        );
+      }
     }
   }
 
@@ -220,28 +230,46 @@ class _LoginPageState extends State<LoginPage>
                                   },
                                 ),
 
-                                const SizedBox(height: 10),
+                                const SizedBox(height: 12),
 
-                                // ── Forgot password ───────────────────
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: TextButton(
-                                    onPressed: () {
-                                      // TODO: forgot password
-                                    },
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: AppTheme.primary,
-                                      textStyle: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
+                                // ── Remember Me ───────────────────────
+                                Row(
+                                  children: [
+                                    SizedBox(
+                                      height: 24,
+                                      width: 24,
+                                      child: Checkbox(
+                                        value: viewModel.rememberMe,
+                                        onChanged: (val) => viewModel.setRememberMe(val ?? false),
+                                        activeColor: AppTheme.primary,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
                                       ),
-                                      padding: EdgeInsets.zero,
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
                                     ),
-                                    child:
-                                        const Text('Forgot Password?'),
-                                  ),
+                                    const SizedBox(width: 8),
+                                    const Text('Remember Me', style: TextStyle(fontSize: 13, color: AppTheme.textDark)),
+                                    const Spacer(),
+                                    TextButton(
+                                      onPressed: () {
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => const ForgotPasswordPage(),
+                                          ),
+                                        );
+                                      },
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: AppTheme.primary,
+                                        textStyle: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                        padding: EdgeInsets.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      child:
+                                          const Text('Forgot Password?'),
+                                    ),
+                                  ],
                                 ),
 
                                 const SizedBox(height: 28),
@@ -399,7 +427,7 @@ class _SignInButton extends StatelessWidget {
         height: 52,
         decoration: BoxDecoration(
           color: isLoading
-              ? AppTheme.primary.withValues(alpha:0.6)
+              ? AppTheme.primary.withOpacity(0.6)
               : AppTheme.primary,
           borderRadius: BorderRadius.circular(14),
           boxShadow: isLoading

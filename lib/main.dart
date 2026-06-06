@@ -1,46 +1,66 @@
-import 'package:capstone_application/repositories/consignee_repository.dart';
-import 'package:capstone_application/repositories/consignment_products_repository.dart';
-import 'package:capstone_application/repositories/consignment_repository.dart';
-import 'package:capstone_application/repositories/product_repository.dart';
-import 'package:capstone_application/repositories/storage_repository.dart';
-import 'package:capstone_application/repositories/lending_repository.dart';
-import 'package:capstone_application/repositories/share_capital_repository.dart';
-import 'package:capstone_application/repositories/shareholder_repository.dart';
-import 'package:capstone_application/repositories/activity_log_repository.dart';
-import 'package:capstone_application/repositories/transaction_repository.dart';
-import 'package:capstone_application/repositories/notification_repository.dart';
-import 'package:capstone_application/viewmodels/add_shareholder_viewmodel.dart';
-import 'package:capstone_application/viewmodels/consignee_detail_viewmodel.dart';
-import 'package:capstone_application/viewmodels/consignee_viewmodel.dart';
-import 'package:capstone_application/viewmodels/consignment_products_viewmodels.dart';
-import 'package:capstone_application/viewmodels/notification_viewmodel.dart';
-import 'package:capstone_application/viewmodels/share_capital_viewmodel.dart';
-import 'package:capstone_application/viewmodels/shareholder_transaction_viewmodel.dart';
-import 'package:capstone_application/views/ShareHolder_screens/layouts/app.dart';
-import 'package:capstone_application/views/ShareHolder_screens/notification.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app_theme.dart';
+import 'services/api_service.dart';
 import 'repositories/auth_repository.dart';
+import 'repositories/consignee_repository.dart';
+import 'repositories/consignment_repository.dart';
+import 'repositories/product_repository.dart';
+import 'repositories/storage_repository.dart';
+import 'repositories/lending_repository.dart';
+import 'repositories/share_capital_repository.dart';
+import 'repositories/shareholder_repository.dart';
+import 'repositories/activity_log_repository.dart';
+import 'repositories/transaction_repository.dart';
+import 'repositories/notification_repository.dart';
 import 'repositories/daily_inventory_repository.dart';
 import 'repositories/grocery_repository.dart';
+import 'repositories/consignment_products_repository.dart';
 import 'viewmodels/auth_viewmodel.dart';
+import 'viewmodels/add_shareholder_viewmodel.dart';
+import 'viewmodels/consignee_detail_viewmodel.dart';
+import 'viewmodels/consignee_viewmodel.dart';
+import 'viewmodels/consignment_products_viewmodels.dart';
+import 'viewmodels/notification_viewmodel.dart';
+import 'viewmodels/share_capital_viewmodel.dart';
+import 'viewmodels/shareholder_transaction_viewmodel.dart';
 import 'viewmodels/consignment_detail_viewmodel.dart';
 import 'viewmodels/grocery_viewmodel.dart';
 import 'views/login_page.dart';
 import 'views/registration_page.dart';
 import 'views/app_shell.dart';
+import 'views/ShareHolder_screens/layouts/app.dart';
+import 'views/ShareHolder_screens/notification.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Supabase.initialize(
-    url: 'https://abnrykjlgczqdwxspudw.supabase.co',
-    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFibnJ5a2psZ2N6cWR3eHNwdWR3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkwODk5NzcsImV4cCI6MjA5NDY2NTk3N30.F6IBOTxaXSOLqyxDs7AvVX2OY_tWlNkKocIVPFQ5-d4',
-  );
+  // Load environment variables
+  await dotenv.load(fileName: ".env");
 
-  runApp(const CanteenApp());
+  // Initialize Supabase from .env
+  final supabaseUrl = dotenv.env['SUPABASE_URL'];
+  final supabaseAnonKey = dotenv.env['SUPABASE_ANON_KEY'];
+
+  if (supabaseUrl != null && supabaseAnonKey != null) {
+    await Supabase.initialize(
+      url: supabaseUrl,
+      anonKey: supabaseAnonKey,
+    );
+  }
+
+  // Initialize Laravel API Service from .env
+  final apiBaseUrl = dotenv.env['API_URL'] ?? 'http://localhost:8000/api';
+  final apiService = ApiService(baseUrl: apiBaseUrl);
+
+  runApp(
+    Provider<ApiService>.value(
+      value: apiService,
+      child: const CanteenApp(),
+    ),
+  );
 }
 
 class CanteenApp extends StatelessWidget {
@@ -48,90 +68,77 @@ class CanteenApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final supabaseClient = Supabase.instance.client;
-
-    // Initialize Repositories
-    final authRepository = AuthRepository(supabaseClient);
-    final consigneeRepository = ConsigneeRepository(supabaseClient);
-    final consignmentRepository = ConsignmentRepository(supabaseClient);
-    final storageRepository = StorageRepository(supabaseClient);
-    final consignmentProductsRepository = ConsignmentProductsRepository(supabaseClient);
-    final productRepository = ProductRepository(supabaseClient);
-    final dailyInventoryRepository = DailyInventoryRepository(supabaseClient);
-    final groceryRepository = GroceryRepository(supabaseClient);
-    final activityLogRepository = ActivityLogRepository(supabaseClient);
-    final lendingRepository = LendingRepository(supabaseClient, activityLogRepository);
-    final shareCapitalRepository = ShareCapitalRepository(supabaseClient);
-    final shareholderRepository = ShareholderRepository(supabaseClient);
-    final transactionRepository = TransactionRepository(supabaseClient);
-    final notificationRepository = NotificationRepository(supabaseClient);
+    final apiService = context.read<ApiService>();
 
     return MultiProvider(
       providers: [
         // ─── Repositories ──────
-        Provider.value(value: authRepository),
-        Provider.value(value: consigneeRepository),
-        Provider.value(value: consignmentRepository),
-        Provider.value(value: storageRepository),
-        Provider.value(value: consignmentProductsRepository),
-        Provider.value(value: productRepository),
-        Provider.value(value: dailyInventoryRepository),
-        Provider.value(value: groceryRepository),
-        Provider.value(value: lendingRepository),
-        Provider.value(value: shareCapitalRepository),
-        Provider.value(value: shareholderRepository),
-        Provider.value(value: activityLogRepository),
-        Provider.value(value: transactionRepository),
-        Provider.value(value: notificationRepository),
+        Provider(create: (_) => AuthRepository(apiService)),
+        Provider(create: (_) => ConsigneeRepository(apiService)),
+        Provider(create: (_) => ConsignmentRepository(apiService)),
+        Provider(create: (_) => StorageRepository(apiService)), 
+        Provider(create: (_) => ConsignmentProductsRepository(apiService)),
+        Provider(create: (_) => ProductRepository(apiService)),
+        Provider(create: (_) => DailyInventoryRepository(apiService)),
+        Provider(create: (_) => GroceryRepository(apiService)),
+        Provider(create: (_) => ActivityLogRepository(apiService)),
+        Provider(create: (_) => LendingRepository(apiService)),
+        Provider(create: (_) => ShareCapitalRepository(apiService)),
+        Provider(create: (_) => ShareholderRepository(apiService)),
+        Provider(create: (_) => TransactionRepository(apiService)),
+        Provider(create: (_) => NotificationRepository(apiService)),
 
         // ─── ViewModels ────────────────────────────────────────────
         ChangeNotifierProvider(
-          create: (_) => AuthViewModel(authRepository, activityLogRepository),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => ConsigneeViewModel(
-            repository: consigneeRepository,
-            storageRepository: storageRepository,
+          create: (context) => AuthViewModel(
+            context.read<AuthRepository>(), 
+            context.read<ActivityLogRepository>(),
+            context.read<StorageRepository>(),
           ),
         ),
         ChangeNotifierProvider(
-          create: (_) => ConsigneeDetailViewModel(
-            consigneeRepository: consigneeRepository,
-            consignmentRepository: consignmentRepository,
+          create: (context) => ConsigneeViewModel(
+            repository: context.read<ConsigneeRepository>(),
+            storageRepository: context.read<StorageRepository>(),
           ),
         ),
         ChangeNotifierProvider(
-          create: (_) => ConsignmentProductsViewModel(
-            consignmentProductsRepository,
-            productRepository,
-            consigneeRepository,
-            storageRepository,
+          create: (context) => ConsigneeDetailViewModel(
+            consigneeRepository: context.read<ConsigneeRepository>(),
+            consignmentRepository: context.read<ConsignmentRepository>(),
           ),
         ),
         ChangeNotifierProvider(
-          create: (_) => ConsignmentDetailViewModel(
-            consignmentProductsRepository,
-            dailyInventoryRepository,
+          create: (context) => ConsignmentProductsViewModel(
+            context.read<ConsignmentProductsRepository>(),
+            context.read<ProductRepository>(),
+            context.read<ConsigneeRepository>(),
+            context.read<StorageRepository>(),
           ),
         ),
         ChangeNotifierProvider(
-          create: (_) => GroceryViewModel(groceryRepository),
+          create: (context) => ConsignmentDetailViewModel(
+            context.read<ConsignmentProductsRepository>(),
+            context.read<DailyInventoryRepository>(),
+          ),
         ),
-        
         ChangeNotifierProvider(
-          create: (_) => AddShareholderViewModel(
-            shareholderRepository: shareholderRepository,
-            storageRepository: storageRepository,
-            authRepository: authRepository,
+          create: (context) => GroceryViewModel(context.read<GroceryRepository>()),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => AddShareholderViewModel(
+            shareholderRepository: context.read<ShareholderRepository>(),
+            storageRepository: context.read<StorageRepository>(),
+            authRepository: context.read<AuthRepository>(),
           ),
         ),
 
         // ─── Shareholder ViewModels with ProxyProvider ────────────────
         ChangeNotifierProxyProvider<AuthViewModel, ShareCapitalViewModel>(
           create: (context) => ShareCapitalViewModel(
-            shareholderRepository,
-            transactionRepository,
-            lendingRepository,
+            context.read<ShareholderRepository>(),
+            context.read<TransactionRepository>(),
+            context.read<LendingRepository>(),
           ),
           update: (context, auth, model) {
             if (auth.isAuthenticated && model != null) {
@@ -143,8 +150,8 @@ class CanteenApp extends StatelessWidget {
 
         ChangeNotifierProxyProvider<AuthViewModel, NotificationViewModel>(
           create: (context) => NotificationViewModel(
-            notificationRepository,
-            shareholderRepository,
+            context.read<NotificationRepository>(),
+            context.read<ShareholderRepository>(),
           ),
           update: (context, auth, model) {
             if (auth.isAuthenticated && model != null) {
@@ -156,8 +163,8 @@ class CanteenApp extends StatelessWidget {
 
         ChangeNotifierProxyProvider<AuthViewModel, ShareholderTransactionViewModel>(
           create: (context) => ShareholderTransactionViewModel(
-            transactionRepository,
-            shareholderRepository,
+            context.read<TransactionRepository>(),
+            context.read<ShareholderRepository>(),
           ),
           update: (context, auth, model) {
             if (auth.isAuthenticated && model != null) {
@@ -167,7 +174,6 @@ class CanteenApp extends StatelessWidget {
           },
         ),
       ],
-
       child: MaterialApp(
         title: 'Lending',
         debugShowCheckedModeBanner: false,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/auth_viewmodel.dart';
+import '../../models/user_model.dart';
 import '../../app_theme.dart';
 import 'details_page/credit_score.dart';
 import 'details_page/edit_account_details.dart';
@@ -82,18 +83,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     width: 90,
                     height: 90,
                     decoration: BoxDecoration(
-                      color: AppTheme.primary.withValues(alpha:0.1),
+                      color: AppTheme.primary.withOpacity(0.1),
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: AppTheme.primary.withValues(alpha:0.2),
+                        color: AppTheme.primary.withOpacity(0.2),
                         width: 2,
                       ),
+                      image: user.avatarUrl != null
+                          ? DecorationImage(
+                              image: NetworkImage(user.avatarUrl!),
+                              fit: BoxFit.cover,
+                            )
+                          : null,
                     ),
-                    child: const Icon(
-                      Icons.person_rounded,
-                      size: 45,
-                      color: AppTheme.primary,
-                    ),
+                    child: user.avatarUrl == null
+                        ? const Icon(
+                            Icons.person_rounded,
+                            size: 45,
+                            color: AppTheme.primary,
+                          )
+                        : null,
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -105,12 +114,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    user.email,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: AppTheme.textMuted,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        user.email,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppTheme.textMuted,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _buildStatusBadge(user.status),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   Container(
@@ -237,6 +253,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildStatusBadge(UserStatus status) {
+    Color color;
+    switch (status) {
+      case UserStatus.active:
+        color = Colors.green;
+        break;
+      case UserStatus.inactive:
+        color = Colors.orange;
+        break;
+      case UserStatus.suspended:
+        color = Colors.red;
+        break;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withOpacity(0.5)),
+      ),
+      child: Text(
+        status.name.toUpperCase(),
+        style: TextStyle(
+          color: color,
+          fontSize: 8,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
   Widget _buildSection(BuildContext context, {required String title, required List<Widget> items}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -260,7 +307,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             borderRadius: BorderRadius.circular(20),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha:0.03),
+                color: Colors.black.withOpacity(0.03),
                 blurRadius: 10,
                 offset: const Offset(0, 4),
               ),
@@ -348,7 +395,7 @@ class _SettingsTile extends StatelessWidget {
       leading: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: AppTheme.primary.withValues(alpha:0.08),
+          color: AppTheme.primary.withOpacity(0.08),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Icon(icon, color: AppTheme.primary, size: 20),

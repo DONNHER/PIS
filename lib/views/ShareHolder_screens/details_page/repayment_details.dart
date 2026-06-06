@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../models/lending_models.dart';
 
-class TransactionDetailsScreen extends StatelessWidget {
+class RepaymentDetailsScreen extends StatelessWidget {
   final TransactionModel transaction;
 
-  const TransactionDetailsScreen({super.key, required this.transaction});
+  const RepaymentDetailsScreen({super.key, required this.transaction});
 
   // UI Constants
-  static const Color primaryGreen = Color(0xFF80FF80); // Lighter green for buttons/icons
+  static const Color primaryGreen = Color(0xFF80FF80);
   static const Color textGrey = Color(0xFF6B7280);
   static const Color borderGrey = Color(0xFFF3F4F6);
 
@@ -18,7 +18,6 @@ class TransactionDetailsScreen extends StatelessWidget {
     final dateFormat = DateFormat('MMM dd, yyyy hh:mm a');
     
     final isCapital = transaction.type.toLowerCase().contains('capital');
-    final isRepayment = transaction.type.toLowerCase().contains('payment') || transaction.type.toLowerCase().contains('repayment');
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -46,10 +45,10 @@ class TransactionDetailsScreen extends StatelessWidget {
                       children: [
                         CircleAvatar(
                           radius: 35,
-                          backgroundColor: isCapital ? const Color(0xFFC06C4D).withOpacity(0.2) : primaryGreen,
+                          backgroundColor: isCapital ? const Color(0xFFC06C4D).withValues(alpha: 0.1) : primaryGreen.withValues(alpha: 0.2),
                           child: Icon(
                             isCapital ? Icons.account_balance_rounded : Icons.payments_rounded, 
-                            color: Colors.black87, 
+                            color: isCapital ? const Color(0xFFC06C4D) : Colors.green[700], 
                             size: 30
                           ),
                         ),

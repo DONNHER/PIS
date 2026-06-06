@@ -3,10 +3,12 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../app_theme.dart';
 import '../models/lending_models.dart';
+import '../models/user_model.dart';
 import '../repositories/shareholder_repository.dart';
 import '../repositories/transaction_repository.dart';
 import '../repositories/lending_repository.dart';
 import '../repositories/activity_log_repository.dart';
+import '../repositories/auth_repository.dart';
 import '../viewmodels/shareholder_detail_viewmodel.dart';
 import 'loans_page.dart';
 import 'activity_logs_page.dart';
@@ -28,6 +30,7 @@ class ShareholderDetailPage extends StatelessWidget {
         transactionRepo: context.read<TransactionRepository>(),
         lendingRepo: context.read<LendingRepository>(),
         activityRepo: context.read<ActivityLogRepository>(),
+        authRepo: context.read<AuthRepository>(),
         shareholderId: shareholderId,
       ),
       child: const _ShareholderDetailBody(),
@@ -71,6 +74,15 @@ class _ShareholderDetailBody extends StatelessWidget {
 
         return Scaffold(
           backgroundColor: const Color(0xFFFDF8F5),
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back, color: Color(0xFF32211A)),
+              onPressed: () => Navigator.maybePop(context),
+            ),
+            title: const Text('Shareholder Profile', style: TextStyle(color: Color(0xFF32211A), fontSize: 18, fontWeight: FontWeight.bold)),
+          ),
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
@@ -85,11 +97,23 @@ class _ShareholderDetailBody extends StatelessWidget {
                       child: _buildInfoCard(
                         title: "User's Profile",
                         content: [
+                          Center(
+                            child: CircleAvatar(
+                              radius: 40,
+                              backgroundColor: AppTheme.primary.withOpacity(0.1),
+                              backgroundImage: sh.idImageUrl != null ? NetworkImage(sh.idImageUrl!) : null,
+                              child: sh.idImageUrl == null ? const Icon(Icons.person, size: 40, color: AppTheme.primary) : null,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
                           _buildDetailItem('Full Name', sh.fullName),
                           _buildDetailItem('Email', sh.email, icon: Icons.email_outlined),
                           _buildDetailItem('Contact', sh.contactNumber, icon: Icons.phone_outlined),
-                          _buildDetailItem('Member Since', 'Feb 14, 2021'),
-                          _buildDetailItem('Status', 'Active Member', isStatus: true),
+                          _buildDetailItem('Status', 
+                            sh.idImageUrl != null ? 'Active Member' : 'Needs Verification', 
+                            isStatus: true,
+                            onStatusTap: () => _showStatusDialog(context, viewModel)
+                          ),
                           _buildDetailItem('Credit Score', '${sh.creditScore} - Excellent', showMeter: true),
                         ],
                       ),
@@ -159,7 +183,6 @@ class _ShareholderDetailBody extends StatelessWidget {
                         title: "Loan Details",
                         trailing: TextButton.icon(
                           onPressed: () {
-                            debugPrint('DEBUG [ShareholderDetailPage]: Navigating to filtered LoansPage for shareholderId: ${sh.id}');
                             Navigator.push(
                               context,
                               MaterialPageRoute(
@@ -256,6 +279,39 @@ class _ShareholderDetailBody extends StatelessWidget {
     );
   }
 
+  void _showStatusDialog(BuildContext context, ShareholderDetailViewModel viewModel) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Update Account Status'),
+        content: const Text('Change this user\'s account status?'),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              await viewModel.updateAccountStatus(UserStatus.active);
+            },
+            child: const Text('Active', style: TextStyle(color: Colors.green)),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              await viewModel.updateAccountStatus(UserStatus.inactive);
+            },
+            child: const Text('Inactive', style: TextStyle(color: Colors.orange)),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              await viewModel.updateAccountStatus(UserStatus.suspended);
+            },
+            child: const Text('Suspended', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildInfoCard({required String title, Widget? trailing, required List<Widget> content}) {
     return Container(
       width: double.infinity,
@@ -293,7 +349,7 @@ class _ShareholderDetailBody extends StatelessWidget {
     );
   }
 
-  Widget _buildDetailItem(String label, String value, {IconData? icon, bool isStatus = false, bool showMeter = false}) {
+  Widget _buildDetailItem(String label, String value, {IconData? icon, bool isStatus = false, bool showMeter = false, VoidCallback? onStatusTap}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
@@ -301,25 +357,29 @@ class _ShareholderDetailBody extends StatelessWidget {
         children: [
           Text(label, style: const TextStyle(color: AppTheme.textMuted, fontSize: 13)),
           const SizedBox(height: 4),
-          Row(
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 16, color: AppTheme.textMuted),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: isStatus ? Colors.green : AppTheme.textDark,
+          InkWell(
+            onTap: isStatus ? onStatusTap : null,
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 16, color: AppTheme.textMuted),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: isStatus ? Colors.green : AppTheme.textDark,
+                    decoration: isStatus ? TextDecoration.underline : null,
+                  ),
                 ),
-              ),
-              if (showMeter) ...[
-                const Spacer(),
-                const Icon(Icons.speed, size: 20, color: AppTheme.textMuted),
-              ]
-            ],
+                if (showMeter) ...[
+                  const Spacer(),
+                  const Icon(Icons.speed, size: 20, color: AppTheme.textMuted),
+                ]
+              ],
+            ),
           ),
         ],
       ),

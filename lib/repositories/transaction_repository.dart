@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/lending_models.dart';
+import '../services/api_service.dart';
 
 class TransactionRepository {
-  final SupabaseClient _client;
+  final ApiService _api;
 
-  TransactionRepository(this._client);
+  TransactionRepository(this._api);
 
   Future<List<TransactionModel>> getTransactions({
     int offset = 0,
@@ -15,23 +15,19 @@ class TransactionRepository {
     String? status,
   }) async {
     try {
-      var query = _client.from('transactions').select('*, shareholders(full_name)');
+      final Map<String, String> queryParams = {
+        'offset': offset.toString(),
+        'limit': limit.toString(),
+      };
 
-      if (typesIn != null && typesIn.isNotEmpty) {
-        query = query.filter('type', 'in', typesIn);
-      }
+      if (sortBy != null) queryParams['sort_by'] = sortBy;
+      if (typesIn != null && typesIn.isNotEmpty) queryParams['types'] = typesIn.join(',');
+      if (status != null && status != 'All') queryParams['status'] = status;
 
-      if (status != null && status != 'All') {
-        query = query.eq('status', status);
-      }
-
-      final response = await query
-          .order(sortBy ?? 'date', ascending: false)
-          .range(offset, offset + limit - 1);
-
-      return (response as List)
-          .map((json) => TransactionModel.fromJson(json as Map<String, dynamic>))
-          .toList();
+      final response = await _api.get('transactions', queryParams: queryParams);
+      final List<dynamic> data = response['data'];
+      
+      return data.map((json) => TransactionModel.fromJson(json as Map<String, dynamic>)).toList();
     } catch (e) {
       debugPrint('Error getting transactions: $e');
       return [];
@@ -43,19 +39,12 @@ class TransactionRepository {
     String? status,
   }) async {
     try {
-      // Use the same pattern as shareholder_repository.dart
-      var query = _client.from('transactions').select('id');
+      final Map<String, String> queryParams = {};
+      if (typesIn != null && typesIn.isNotEmpty) queryParams['types'] = typesIn.join(',');
+      if (status != null && status != 'All') queryParams['status'] = status;
 
-      if (typesIn != null && typesIn.isNotEmpty) {
-        query = query.filter('type', 'in', typesIn);
-      }
-
-      if (status != null && status != 'All') {
-        query = query.eq('status', status);
-      }
-
-      final response = await query.count(CountOption.exact);
-      return response.count;
+      final response = await _api.get('transactions/count', queryParams: queryParams);
+      return response['total'] as int? ?? 0;
     } catch (e) {
       debugPrint('Error getting transactions count: $e');
       return 0;
@@ -64,14 +53,9 @@ class TransactionRepository {
 
   Future<List<TransactionModel>> getTransactionsByShareholderId(String shareholderId) async {
     try {
-      final response = await _client
-          .from('transactions').select('*, shareholders(full_name)')
-          .eq('shareholder_id', shareholderId)
-          .order('date', ascending: false);
-
-      return (response as List)
-          .map((json) => TransactionModel.fromJson(json as Map<String, dynamic>))
-          .toList();
+      final response = await _api.get('transactions/shareholder/$shareholderId');
+      final List<dynamic> data = response['data'];
+      return data.map((json) => TransactionModel.fromJson(json as Map<String, dynamic>)).toList();
     } catch (e) {
       debugPrint('Error getting transactions for shareholder: $e');
       return [];
@@ -84,22 +68,12 @@ class TransactionRepository {
     List<String>? typesIn,
   }) async {
     try {
-      var query = _client
-          .from('transactions')
-          .select('*, shareholders(full_name)')
-          .eq('shareholder_id', shareholderId);
+      final Map<String, String> queryParams = {'limit': limit.toString()};
+      if (typesIn != null && typesIn.isNotEmpty) queryParams['types'] = typesIn.join(',');
 
-      if (typesIn != null && typesIn.isNotEmpty) {
-        query = query.filter('type', 'in', typesIn);
-      }
-
-      final response = await query
-          .order('date', ascending: false)
-          .limit(limit);
-
-      return (response as List)
-          .map((json) => TransactionModel.fromJson(json as Map<String, dynamic>))
-          .toList();
+      final response = await _api.get('transactions/shareholder/$shareholderId', queryParams: queryParams);
+      final List<dynamic> data = response['data'];
+      return data.map((json) => TransactionModel.fromJson(json as Map<String, dynamic>)).toList();
     } catch (e) {
       debugPrint('Error getting user transactions: $e');
       return [];
@@ -108,15 +82,9 @@ class TransactionRepository {
 
   Future<List<TransactionModel>> getTransactionsByReferenceId(String referenceId) async {
     try {
-      final response = await _client
-          .from('transactions')
-          .select('*, shareholders(full_name)')
-          .eq('reference_id', referenceId)
-          .order('date', ascending: false);
-
-      return (response as List)
-          .map((json) => TransactionModel.fromJson(json as Map<String, dynamic>))
-          .toList();
+      final response = await _api.get('transactions/reference/$referenceId');
+      final List<dynamic> data = response['data'];
+      return data.map((json) => TransactionModel.fromJson(json as Map<String, dynamic>)).toList();
     } catch (e) {
       debugPrint('Error getting transactions by reference: $e');
       return [];
@@ -125,53 +93,33 @@ class TransactionRepository {
 
   Future<void> deleteTransaction(String id) async {
     try {
-      await _client.from('transactions').delete().eq('id', id);
+      await _api.delete('transactions/$id');
     } catch (e) {
       throw Exception('Failed to delete transaction: $e');
     }
   }
 
-  /// ✨ ADDED: Inserts a new capital deposit record into the 'transactions' table
   Future<void> insertTransaction(Map<String, dynamic> data) async {
     try {
-      debugPrint('--- 📝 REPO: INSERTING TRANSACTION ---');
-      await _client.from('transactions').insert(data);
-      debugPrint('✅ REPO: Transaction insert complete.');
-    } on PostgrestException catch (e) {
-      debugPrint('PostgrestException in insertTransaction: ${e.message}');
-      throw Exception('Database payload error: ${e.message}');
+      await _api.post('transactions', body: data);
     } catch (e) {
-      debugPrint('General error in insertTransaction: $e');
       throw Exception('Failed to record transaction history: $e');
     }
   }
 
-  /// ✨ UPDATED: Added ipAddress to the logging parameters
   Future<void> logActivity({
     required String action,
     required String details,
     required String shareholderId,
-    String? ipAddress, // 👈 Added optional IP address parameter
+    String? ipAddress,
   }) async {
     try {
-      debugPrint('--- 📝 REPO: LOGGING ACTIVITY TRACKER ---');
-
-      final Map<String, dynamic> logPayload = {
+      await _api.post('activity-logs', body: {
         'shareholder_id': shareholderId,
         'action': action,
-        'description': details, // Assumes Option B from earlier adjustment
-        'created_at': DateTime.now().toIso8601String(),
-      };
-
-      // Only append ip_address if it successfully resolved
-      if (ipAddress != null) {
-        logPayload['ip_address'] = ipAddress;
-      }
-
-      await _client.from('activity_logs').insert(logPayload);
-      debugPrint('✅ REPO: Activity log insert complete with IP: $ipAddress');
-    } on PostgrestException catch (e) {
-      debugPrint('PostgrestException in logActivity: ${e.message}');
+        'description': details,
+        'ip_address': ipAddress,
+      });
     } catch (e) {
       debugPrint('General error in logActivity: $e');
     }

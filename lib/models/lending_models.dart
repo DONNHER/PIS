@@ -34,6 +34,20 @@ enum ComakerStatus {
   }
 }
 
+double parseDouble(dynamic value) {
+  if (value == null) return 0.0;
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value) ?? 0.0;
+  return 0.0;
+}
+
+int parseInt(dynamic value) {
+  if (value == null) return 0;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value) ?? 0;
+  return 0;
+}
+
 class ComakerModel {
   final String id;
   final String loanId;
@@ -50,11 +64,17 @@ class ComakerModel {
   });
 
   factory ComakerModel.fromJson(Map<String, dynamic> json) {
+    // Handle both 'shareholder' and 'shareholders' keys
+    final shareholderData = json['shareholder'] ?? json['shareholders'];
+    
     return ComakerModel(
       id: json['id']?.toString() ?? '',
       loanId: json['loan_id']?.toString() ?? json['loan_request_id']?.toString() ?? '',
-      shareholderId: json['shareholder_id']?.toString() ?? '',
-      shareholderName: json['shareholders']?['full_name']?.toString() ?? 'Unknown',
+      shareholderId: json['shareholder_id']?.toString() ?? json['shareholderId']?.toString() ?? '',
+      shareholderName: shareholderData?['full_name']?.toString() ?? 
+                       json['shareholder_name']?.toString() ?? 
+                       json['full_name']?.toString() ?? 
+                       'Unknown',
       status: ComakerStatus.fromString(json['status']?.toString()),
     );
   }
@@ -76,14 +96,12 @@ class InterestRateModel {
   factory InterestRateModel.fromJson(Map<String, dynamic> json) {
     return InterestRateModel(
       id: json['id']?.toString() ?? '',
-      rate: (json['rate'] as num?)?.toDouble() ?? 0.0,
+      rate: parseDouble(json['rate']),
       description: json['description']?.toString() ?? '',
       isActive: json['is_active'] as bool? ?? true,
     );
   }
 }
-
-
 
 class LoanRequestModel {
   final String id;
@@ -182,24 +200,34 @@ class LoanRequestModel {
   }
 
   factory LoanRequestModel.fromJson(Map<String, dynamic> json) {
+    // 1. Parse Comakers
     var comakersList = <ComakerModel>[];
-    if (json['loan_comakers'] != null && json['loan_comakers'] is List) {
-      final list = json['loan_comakers'] as List;
-      if (list.isNotEmpty && list[0] is Map) {
-        comakersList = list.map((c) => ComakerModel.fromJson(c)).toList();
+    final rawLoanComakers = json['loan_comakers'] ?? json['comakers'];
+    if (rawLoanComakers is List && rawLoanComakers.isNotEmpty) {
+      if (rawLoanComakers[0] is Map) {
+        comakersList = rawLoanComakers.map((c) => ComakerModel.fromJson(c as Map<String, dynamic>)).toList();
       }
     }
 
+    // 2. Parse Comaker IDs
     var comakerIds = <String>[];
-    final rawComakers = json['loan_comakers'] ?? json['co_maker_ids'] ?? json['loan_comakers_ids'];
-    if (rawComakers != null && rawComakers is List) {
-      comakerIds = rawComakers.map((id) => id.toString()).toList();
+    if (rawLoanComakers is List && rawLoanComakers.isNotEmpty && rawLoanComakers[0] is! Map) {
+      comakerIds = rawLoanComakers.map((id) => id.toString()).toList();
+    }
+    
+    final coMakerIdsAlt = json['co_maker_ids'] ?? json['loan_comakers_ids'];
+    if (coMakerIdsAlt is List) {
+       final altIds = coMakerIdsAlt.map((id) => id.toString()).toList();
+       for (var id in altIds) {
+         if (!comakerIds.contains(id)) comakerIds.add(id);
+       }
     }
 
     if (comakerIds.isEmpty && comakersList.isNotEmpty) {
       comakerIds = comakersList.map((c) => c.shareholderId).where((id) => id.isNotEmpty).toList();
     }
 
+    // 3. Parse Comaker Decisions
     final decisions = <String, ComakerStatus>{};
     final rawDecisions = json['comaker_decisions'];
     if (rawDecisions is Map) {
@@ -208,13 +236,19 @@ class LoanRequestModel {
       });
     }
 
+    // 4. Handle Shareholder data relationship
+    final shareholderData = json['shareholder'] ?? json['shareholders'];
+
     return LoanRequestModel(
       id: json['id']?.toString() ?? '',
-      shareholderId: json['shareholder_id']?.toString() ?? '',
-      shareholderName: json['shareholders']?['full_name']?.toString() ?? 'Unknown Client',
-      requestedAmount: (json['requested_amount'] as num?)?.toDouble() ?? 0.0,
-      interestRate: (json['interest_rate'] as num?)?.toDouble() ?? 0.032,
-      tenureMonths: (json['months'] as num?)?.toInt() ?? (json['tenure_months'] as num?)?.toInt() ?? 1,
+      shareholderId: json['shareholder_id']?.toString() ?? json['shareholderId']?.toString() ?? '',
+      shareholderName: json['shareholder_name']?.toString() ?? 
+                       json['full_name']?.toString() ?? 
+                       shareholderData?['full_name']?.toString() ?? 
+                       'Unknown Client',
+      requestedAmount: parseDouble(json['requested_amount']),
+      interestRate: parseDouble(json['interest_rate'] ?? 0.032),
+      tenureMonths: parseInt(json['months'] ?? json['tenure_months'] ?? 1),
       purpose: json['purpose']?.toString() ?? '',
       status: LoanStatus.fromString(json['status']?.toString()),
       createdAt: json['created_at'] != null 
@@ -265,14 +299,20 @@ class TransactionModel {
   });
 
   factory TransactionModel.fromJson(Map<String, dynamic> json) {
+    // Handle both 'shareholder' and 'shareholders' keys
+    final shareholderData = json['shareholder'] ?? json['shareholders'];
+
     return TransactionModel(
       id: json['id']?.toString() ?? '',
       referenceId: json['reference_id']?.toString() ?? '',
       type: json['type']?.toString() ?? 'Loan',
       method: json['method']?.toString() ?? 'Cash',
-      shareholderId: json['shareholder_id']?.toString(),
-      clientName: json['client_name']?.toString() ?? json['shareholders']?['full_name']?.toString() ?? 'Unknown',
-      amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+      shareholderId: json['shareholder_id']?.toString() ?? json['shareholderId']?.toString(),
+      clientName: json['client_name']?.toString() ?? 
+                  json['shareholder_name']?.toString() ??
+                  shareholderData?['full_name']?.toString() ?? 
+                  'Unknown',
+      amount: parseDouble(json['amount']),
       status: json['status']?.toString() ?? 'Successful',
       date: json['date'] != null 
           ? DateTime.parse(json['date'].toString()) 
@@ -340,14 +380,14 @@ class LoanModel {
     return LoanModel(
       id: json['id']?.toString() ?? '',
       loanRequestId: json['loan_request_id']?.toString() ?? '',
-      shareholderId: json['shareholder_id']?.toString() ?? '',
-      principalAmount: (json['principal_amount'] as num?)?.toDouble() ?? 0.0,
-      interestRate: (json['interest_rate'] as num?)?.toDouble() ?? 0.0,
-      tenureMonths: (json['tenure_months'] as num?)?.toInt() ?? 0,
-      processingFee: (json['processing_fee'] as num?)?.toDouble() ?? 0.0,
-      remainingBalance: (json['remaining_balance'] as num?)?.toDouble() ?? 0.0,
-      monthlyAmortization: (json['monthly_amortization'] as num?)?.toDouble() ?? 0.0,
-      totalRepayable: (json['total_repayable'] as num?)?.toDouble() ?? 0.0,
+      shareholderId: json['shareholder_id']?.toString() ?? json['shareholderId']?.toString() ?? '',
+      principalAmount: parseDouble(json['principal_amount']),
+      interestRate: parseDouble(json['interest_rate']),
+      tenureMonths: parseInt(json['tenure_months']),
+      processingFee: parseDouble(json['processing_fee']),
+      remainingBalance: parseDouble(json['remaining_balance']),
+      monthlyAmortization: parseDouble(json['monthly_amortization']),
+      totalRepayable: parseDouble(json['total_repayable'] ?? json['total_amount_to_pay']),
       disbursedAt: DateTime.parse(
         json['release_date'] ?? json['disbursed_at'] ?? DateTime.now().toIso8601String(),
       ),
@@ -368,9 +408,9 @@ class LoanModel {
     'principal_amount': principalAmount,
     'interest_rate': interestRate,
     'tenure_months': tenureMonths,
-    'processing_fee': processingFee.toInt(), // Fixes the "500.0" or "0.0" error
+    'processing_fee': processingFee.toInt(), 
     'remaining_balance': remainingBalance,
-    'monthly_amortization': monthlyAmortization.toInt(), // Removes decimals
+    'monthly_amortization': monthlyAmortization.toInt(), 
     'total_amount_to_pay': totalRepayable,
     'total_repayable': totalRepayable,
     'release_date': disbursedAt.toIso8601String(),

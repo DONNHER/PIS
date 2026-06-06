@@ -16,10 +16,17 @@ class InterestRateHistoryModel {
   });
 
   factory InterestRateHistoryModel.fromJson(Map<String, dynamic> json) {
+    double parseDouble(dynamic value) {
+      if (value == null) return 0.0;
+      if (value is num) return value.toDouble();
+      if (value is String) return double.tryParse(value) ?? 0.0;
+      return 0.0;
+    }
+
     return InterestRateHistoryModel(
       id: json['id']?.toString() ?? '',
-      oldRate: (json['old_rate'] as num?)?.toDouble() ?? 0.0,
-      newRate: (json['new_rate'] as num?)?.toDouble() ?? 0.0,
+      oldRate: parseDouble(json['old_rate']),
+      newRate: parseDouble(json['new_rate']),
       reason: json['reason']?.toString() ?? '',
       effectiveDate: json['effective_date'] != null 
           ? DateTime.parse(json['effective_date'].toString()) 

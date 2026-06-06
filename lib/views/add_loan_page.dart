@@ -12,7 +12,6 @@ class AddLoanPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Ensuring repositories are available from the context
     return ChangeNotifierProvider(
       create: (context) => AddLoanViewModel(
         context.read<LendingRepository>(),
@@ -35,7 +34,6 @@ class _AddLoanBodyState extends State<_AddLoanBody> {
 
   @override
   Widget build(BuildContext context) {
-    // Use select to avoid unnecessary rebuilds if only specific properties change
     final viewModel = context.watch<AddLoanViewModel>();
 
     return Scaffold(
@@ -53,6 +51,13 @@ class _AddLoanBodyState extends State<_AddLoanBody> {
                 fontWeight: FontWeight.bold,
                 fontSize: 16)),
         centerTitle: true,
+        // Using minHeight instead of height for the LinearProgressIndicator
+        bottom: viewModel.isLoading 
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(2),
+                child: LinearProgressIndicator(minHeight: 2, color: Color(0xFFC06C4D), backgroundColor: Colors.transparent),
+              )
+            : null,
       ),
       body: SafeArea(
         child: Column(
@@ -97,6 +102,7 @@ class _AddLoanBodyState extends State<_AddLoanBody> {
                       )
                           : null,
                     ),
+                      
                     const SizedBox(height: 24),
 
                     // Step 2: Amount
@@ -188,7 +194,7 @@ class _AddLoanBodyState extends State<_AddLoanBody> {
               ),
             ),
 
-            // Fixed Footer with Validation Check
+            // Fixed Footer
             _buildFixedFooter(context, viewModel),
           ],
         ),
@@ -249,8 +255,16 @@ class _AddLoanBodyState extends State<_AddLoanBody> {
   }
 
   Widget _buildFixedFooter(BuildContext context, AddLoanViewModel viewModel) {
-    // Disable button if not enough co-makers or no borrower selected
-    final bool canSubmit = viewModel.selectedBorrower != null && viewModel.selectedCoMakers.length >= 2;
+    final bool hasBorrower = viewModel.selectedBorrower != null;
+    final bool hasCoMakers = viewModel.selectedCoMakers.length >= 2;
+    final bool canSubmit = hasBorrower && hasCoMakers;
+
+    String buttonText = 'Submit Loan Request';
+    if (!hasBorrower) {
+      buttonText = 'Select Borrower';
+    } else if (!hasCoMakers) {
+      buttonText = 'Select 2 Co-makers';
+    }
 
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
@@ -292,8 +306,7 @@ class _AddLoanBodyState extends State<_AddLoanBody> {
             height: 20,
             width: 20,
             child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-            : Text(!canSubmit ? 'Select Borrower & 2 Co-makers' : 'Submit Loan Request',
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            : Text(buttonText, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
       ),
     );
   }

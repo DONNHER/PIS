@@ -1,3 +1,5 @@
+import '../utils/parsers.dart';
+
 class ShareholderModel {
   final String id;
   final String userId;
@@ -29,8 +31,8 @@ class ShareholderModel {
       email: json['email']?.toString() ?? '',
       contactNumber: json['contact_number']?.toString() ?? '',
       address: json['address']?.toString() ?? '',
-      totalShareCapital: (json['total_share_capital'] as num?)?.toDouble() ?? 0.0,
-      creditScore: (json['creditscore'] as num?)?.toInt() ?? (json['credit_score'] as num?)?.toInt() ?? 0,
+      totalShareCapital: Parsers.parseDouble(json['total_share_capital']),
+      creditScore: Parsers.parseInt(json['creditscore'] ?? json['credit_score']),
       idImageUrl: json['id_image_url']?.toString(),
     );
   }

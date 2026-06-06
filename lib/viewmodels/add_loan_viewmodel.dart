@@ -16,7 +16,6 @@ class AddLoanViewModel extends ChangeNotifier {
   String _purpose = 'Educational';
 
   ShareholderModel? _selectedBorrower;
-  ShareholderModel? _currentLoggedInShareholder;
   final List<ShareholderModel> _selectedCoMakers = [];
   List<ShareholderModel> _availableShareholders = [];
 
@@ -25,7 +24,6 @@ class AddLoanViewModel extends ChangeNotifier {
 
   bool _isLoading = false;
   String? _errorMessage;
-  String? _eligibilityMessage;
 
   final List<int> durationOptions = [1, 3, 6, 12];
 
@@ -38,19 +36,6 @@ class AddLoanViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // 1. Resolve current logged-in shareholder profile
-      final authId = _supabase.auth.currentUser?.id;
-      if (authId != null) {
-        _currentLoggedInShareholder = await _shareholderRepo.getShareholderByUserId(authId);
-        // Pre-select the current user as the borrower by default
-        if (_currentLoggedInShareholder != null) {
-          _selectedBorrower = _currentLoggedInShareholder;
-          
-          // Check for loan eligibility based on the "One Active Loan/Request" rule
-          _eligibilityMessage = await _lendingRepo.checkLoanEligibility(_currentLoggedInShareholder!.id);
-        }
-      }
-
       await Future.wait([
         _loadShareholders(),
         _fetchLiveInterestRate(),
@@ -82,7 +67,7 @@ class AddLoanViewModel extends ChangeNotifier {
 
   Future<void> _loadShareholders() async {
     try {
-      _availableShareholders = await _shareholderRepo.getShareholders(limit: 100);
+      _availableShareholders = await _shareholderRepo.getShareholders(limit: 1000);
     } catch (e) {
       debugPrint('Error loading shareholders: $e');
     }
@@ -97,44 +82,51 @@ class AddLoanViewModel extends ChangeNotifier {
   List<ShareholderModel> get selectedCoMakers => _selectedCoMakers;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
-  String? get eligibilityMessage => _eligibilityMessage;
-  bool get isEligible => _eligibilityMessage == null;
+  
+  // Eligibility getters - defaulted to true/null as requested to remove the eligibility error
+  bool get isEligible => true;
+  String? get eligibilityMessage => null;
 
-  /// STRICTURE: Only ever returns the current user in search results
+  /// Borrower Search: Exclude anyone already selected as a co-maker
   List<ShareholderModel> get borrowerSearchResults {
     if (_borrowerSearchQuery.isEmpty) return [];
-    if (_currentLoggedInShareholder == null) return [];
-    
     final query = _borrowerSearchQuery.toLowerCase();
-    // Only return the current user if their name matches the search
-    if (_currentLoggedInShareholder!.fullName.toLowerCase().contains(query)) {
-      return [_currentLoggedInShareholder!];
-    }
-    return [];
-  }
-
-  /// Co-makers can be anyone EXCEPT the current borrower (self) AND the logged-in user
-  List<ShareholderModel> get coMakerSearchResults {
-    if (_coMakerSearchQuery.isEmpty) return [];
-    final query = _coMakerSearchQuery.toLowerCase();
     return _availableShareholders.where((s) {
-      if (_selectedBorrower?.id == s.id) return false;
-      if (_currentLoggedInShareholder?.id == s.id) return false;
+      // Logic: If already in co-makers, don't show in borrower search
       if (_selectedCoMakers.any((cm) => cm.id == s.id)) return false;
       return s.fullName.toLowerCase().contains(query);
     }).toList();
   }
 
-  void setBorrowerSearchQuery(String query) => { _borrowerSearchQuery = query, notifyListeners() };
-  void setCoMakerSearchQuery(String query) => { _coMakerSearchQuery = query, notifyListeners() };
+  /// Co-makers Search: Exclude current borrower and already selected co-makers
+  List<ShareholderModel> get coMakerSearchResults {
+    if (_coMakerSearchQuery.isEmpty) return [];
+    final query = _coMakerSearchQuery.toLowerCase();
+    return _availableShareholders.where((s) {
+      // Logic: If is the borrower, don't show in co-maker search
+      if (_selectedBorrower?.id == s.id) return false;
+      // Exclude already selected co-makers
+      if (_selectedCoMakers.any((cm) => cm.id == s.id)) return false;
+      return s.fullName.toLowerCase().contains(query);
+    }).toList();
+  }
+
+  void setBorrowerSearchQuery(String query) {
+    _borrowerSearchQuery = query;
+    notifyListeners();
+  }
+
+  void setCoMakerSearchQuery(String query) {
+    _coMakerSearchQuery = query;
+    notifyListeners();
+  }
 
   void setBorrower(ShareholderModel? borrower) {
-    // Only allow selecting self
-    if (borrower != null && borrower.id != _currentLoggedInShareholder?.id) return;
-    
     _selectedBorrower = borrower;
     _borrowerSearchQuery = '';
+    
     if (borrower != null) {
+      // Force mutual exclusion: If they were a co-maker, they can't be anymore
       _selectedCoMakers.removeWhere((cm) => cm.id == borrower.id);
     }
     notifyListeners();
@@ -148,6 +140,10 @@ class AddLoanViewModel extends ChangeNotifier {
     if (_selectedCoMakers.any((s) => s.id == shareholder.id)) {
       _selectedCoMakers.removeWhere((s) => s.id == shareholder.id);
     } else if (_selectedCoMakers.length < 2) {
+      // Force mutual exclusion: If they were the borrower, they can't be anymore
+      if (_selectedBorrower?.id == shareholder.id) {
+        _selectedBorrower = null;
+      }
       _selectedCoMakers.add(shareholder);
       _coMakerSearchQuery = '';
     }
@@ -156,7 +152,7 @@ class AddLoanViewModel extends ChangeNotifier {
 
   Future<bool> submitLoanRequest() async {
     if (_selectedBorrower == null || _selectedCoMakers.length < 2) {
-      _errorMessage = 'Missing borrower or comakers';
+      _errorMessage = 'Missing borrower or enough comakers';
       notifyListeners();
       return false;
     }
@@ -184,7 +180,7 @@ class AddLoanViewModel extends ChangeNotifier {
       await _lendingRepo.createLoanRequest(request, comakerIds);
       return true;
     } catch (e) {
-      _errorMessage = e.toString();
+      _errorMessage = e.toString().replaceAll('Exception: ', '');
       return false;
     } finally {
       _isLoading = false;

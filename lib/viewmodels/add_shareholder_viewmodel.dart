@@ -67,24 +67,24 @@ class AddShareholderViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final firstName = firstNameController.text.trim();
+      final lastName = lastNameController.text.trim();
       final email = emailController.text.trim();
       final phone = phoneController.text.trim();
 
-      // 0. Pre-check: Prevent duplicate shareholders with the same email in DB
+      // 0. Pre-check email existence
       final existingShareholder = await _shareholderRepository.getShareholderByEmail(email);
       if (existingShareholder != null) {
         throw Exception('A shareholder with this email already exists.');
       }
 
-      // 1. Register User in Auth & public.users
-      // If the email is already registered in Supabase Auth, this will throw an AuthException
-      // with "An account with this email already exists."
+      // 1. Register User in Laravel (No avatar during creation by admin)
       final UserModel userModel = await _authRepository.register(
         email: email,
         password: passwordController.text.trim(),
         username: usernameController.text.trim(),
-        firstname: firstNameController.text.trim(),
-        lastname: lastNameController.text.trim(),
+        firstname: firstName,
+        lastname: lastName,
         role: UserRole.shareholder,
       );
 
@@ -95,7 +95,6 @@ class AddShareholderViewModel extends ChangeNotifier {
             fileBytes: _idFileBytes!,
             fileName: 'ID_${userModel.id}_${DateTime.now().millisecondsSinceEpoch}.jpg',
             folder: 'shareholder-ids',
-            bucketName: 'id_images',
           );
         } catch (e) {
           debugPrint('Storage upload failed: $e');
@@ -105,7 +104,9 @@ class AddShareholderViewModel extends ChangeNotifier {
       // 3. Create Shareholder linked to the NEW User ID
       final Map<String, dynamic> shareholderData = {
         'user_id': userModel.id,
-        'full_name': '${firstNameController.text.trim()} ${lastNameController.text.trim()}',
+        'full_name': '$firstName $lastName',
+        'first_name': firstName,
+        'last_name': lastName,
         'email': email,
         'contact_number': phone,
         'address': addressController.text.trim(),

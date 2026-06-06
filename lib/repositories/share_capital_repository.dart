@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/share_capital_model.dart';
+import '../services/api_service.dart';
 
 class ShareCapitalRepository {
-  final SupabaseClient _client;
+  final ApiService _api;
 
-  const ShareCapitalRepository(this._client);
+  const ShareCapitalRepository(this._api);
 
   Future<List<ShareCapitalModel>> getShareCapitals({
     int offset = 0,
@@ -13,64 +13,47 @@ class ShareCapitalRepository {
     String? sortBy,
   }) async {
     try {
-      final sortColumn = sortBy == 'Amount' ? 'amount' : 'created_at';
+      final Map<String, String> queryParams = {
+        'offset': offset.toString(),
+        'limit': limit.toString(),
+      };
+      if (sortBy != null) queryParams['sort_by'] = sortBy;
 
-      debugPrint('ShareCapitalRepo: Fetching capitals (offset: $offset, limit: $limit)');
+      debugPrint('ShareCapitalRepo: Fetching capitals from Laravel (offset: $offset, limit: $limit)');
 
-      final response = await _client
-          .from('share_capitals')
-          .select('*')
-          .order(sortColumn, ascending: false)
-          .range(offset, offset + limit - 1);
+      final response = await _api.get('share-capitals', queryParams: queryParams);
+      final List<dynamic> data = response['data'];
 
-      debugPrint('ShareCapitalRepo: Received ${response.length} rows');
-
-      return (response as List)
-          .map((json) => ShareCapitalModel.fromJson(json as Map<String, dynamic>))
-          .toList();
-    } on PostgrestException catch (e) {
-      debugPrint('ShareCapitalRepo ERROR (getShareCapitals): ${e.message} | Details: ${e.details}');
-      throw Exception('Failed to fetch share capitals: ${e.message}');
+      return data.map((json) => ShareCapitalModel.fromJson(json as Map<String, dynamic>)).toList();
     } catch (e) {
-      debugPrint('ShareCapitalRepo UNEXPECTED ERROR: $e');
-      rethrow;
+      debugPrint('ShareCapitalRepo ERROR: $e');
+      return [];
     }
   }
 
   Future<int> getShareCapitalsCount() async {
     try {
-      final response = await _client
-          .from('share_capitals')
-          .select('id')
-          .count(CountOption.exact);
-
-      debugPrint('ShareCapitalRepo: Total count in DB: ${response.count}');
-      return response.count;
+      final response = await _api.get('share-capitals/count');
+      return response['total'] as int? ?? 0;
     } catch (e) {
-      debugPrint('ShareCapitalRepo ERROR (getShareCapitalsCount): $e');
+      debugPrint('ShareCapitalRepo ERROR (getCount): $e');
       return 0;
     }
   }
 
   Future<void> addShareCapital(ShareCapitalModel capital) async {
     try {
-      debugPrint('ShareCapitalRepo: Adding capital for ID: ${capital.id}');
-      await _client.from('share_capitals').insert(capital.toJson());
-      debugPrint('ShareCapitalRepo: Add successful');
-    } on PostgrestException catch (e) {
-      debugPrint('ShareCapitalRepo ERROR (addShareCapital): ${e.message} | Hint: ${e.hint}');
-      throw Exception('Failed to add share capital: ${e.message}');
+      await _api.post('share-capitals', body: capital.toJson());
+    } catch (e) {
+      throw Exception('Failed to add share capital: $e');
     }
   }
 
   Future<void> deleteShareCapital(String id) async {
     try {
-      debugPrint('ShareCapitalRepo: Deleting ID: $id');
-      await _client.from('share_capitals').delete().eq('id', id);
-      debugPrint('ShareCapitalRepo: Delete successful');
-    } on PostgrestException catch (e) {
-      debugPrint('ShareCapitalRepo ERROR (deleteShareCapital): ${e.message}');
-      throw Exception('Failed to delete share capital: ${e.message}');
+      await _api.delete('share-capitals/$id');
+    } catch (e) {
+      throw Exception('Failed to delete share capital: $e');
     }
   }
 }

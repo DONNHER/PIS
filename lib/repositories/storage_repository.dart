@@ -1,59 +1,52 @@
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/api_service.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 class StorageRepository {
-  final SupabaseClient _client;
+  final ApiService _api;
 
-  const StorageRepository(this._client);
+  const StorageRepository(this._api);
 
-  /// Upload file bytes directly to Supabase Storage.
   Future<String> uploadFile({
     required List<int> fileBytes,
     required String fileName,
     required String folder,
-    String bucketName = 'consignee-documents',
   }) async {
-    final filePath = '$folder/$fileName';
     try {
-      debugPrint('=== UPLOAD ATTEMPT ===');
-      debugPrint('Bucket: $bucketName');
-      debugPrint('Path: $filePath');
-      debugPrint('Bytes length: ${fileBytes.length}');
+      final token = await _api.getToken();
+      final uri = Uri.parse('${_api.baseUrl}/upload');
+      
+      final request = http.MultipartRequest('POST', uri);
+      request.files.add(http.MultipartFile.fromBytes(
+        'file',
+        fileBytes,
+        filename: fileName,
+      ));
+      request.fields['folder'] = folder;
+      
+      if (token != null) {
+        request.headers['Authorization'] = 'Bearer $token';
+      }
+      request.headers['Accept'] = 'application/json';
 
-      await _client.storage.from(bucketName).uploadBinary(
-            filePath,
-            Uint8List.fromList(fileBytes),
-            fileOptions: const FileOptions(upsert: true),
-          );
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
 
-      final url = _client.storage.from(bucketName).getPublicUrl(filePath);
-      debugPrint('Upload success: $url');
-      return url;
-    } on StorageException catch (e) {
-      debugPrint('=== STORAGE EXCEPTION ===');
-      debugPrint('Message: ${e.message}');
-      rethrow;
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return data['url'];
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['message'] ?? 'Upload failed with status: ${response.statusCode}');
+      }
     } catch (e) {
-      debugPrint('=== UNEXPECTED ERROR ===');
-      debugPrint('$e');
+      debugPrint('StorageRepo Error: $e');
       rethrow;
     }
   }
 
-  /// Delete a file from storage using its public URL.
-  Future<void> deleteFile(String fileUrl, {String bucketName = 'consignee-documents'}) async {
-    try {
-      final uri = Uri.parse(fileUrl);
-      final pathSegments = uri.pathSegments;
-      
-      // Attempt to extract the path after the bucket name
-      final bucketIndex = pathSegments.indexOf(bucketName);
-      if (bucketIndex != -1 && bucketIndex + 1 < pathSegments.length) {
-        final filePath = pathSegments.sublist(bucketIndex + 1).join('/');
-        await _client.storage.from(bucketName).remove([filePath]);
-      }
-    } catch (e) {
-      debugPrint('Warning: Failed to delete file from storage: $e');
-    }
+  Future<void> deleteFile(String fileUrl) async {
+    // Implement if needed
   }
 }
